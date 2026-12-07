@@ -432,11 +432,13 @@ CREATE TABLE `jtt808_card`  (
   `magnetic_card` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '泰国磁条卡唯一ID',
   `emp_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '员工工号',
   `emp_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '员工姓名',
+  `additional` json NULL COMMENT '签到签退区间轨迹统计',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`, `event_time`) USING BTREE,
   INDEX `idx_time`(`organize_id` ASC, `event_time` ASC) USING BTREE,
-  INDEX `idx_car_time`(`organize_id` ASC, `vehicle_id` ASC, `event_time` ASC) USING BTREE
+  INDEX `idx_car_time`(`organize_id` ASC, `vehicle_id` ASC, `event_time` ASC) USING BTREE,
+  INDEX `idx_card_match`(`organize_id` ASC, `vehicle_id` ASC, `card_id` ASC, `event_time` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '设备刷卡记录' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -1082,6 +1084,37 @@ CREATE TABLE `ledger_daily_mileage`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '车辆每日里程' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
+-- Table structure for ledger_employee_attendance
+-- ----------------------------
+DROP TABLE IF EXISTS `ledger_employee_attendance`;
+CREATE TABLE `ledger_employee_attendance`  (
+  `id` int NOT NULL AUTO_INCREMENT COMMENT '序列号',
+  `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '企业ID',
+  `vehicle_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车辆ID',
+  `vehicle_name` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车辆名称',
+  `lpn` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车牌',
+  `imei` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '终端唯一码',
+  `swipe_time` datetime NOT NULL COMMENT '事件时间',
+  `card_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '刷卡的唯一标识',
+  `emp_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '工号',
+  `emp_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '姓名',
+  `lng` decimal(11, 6) NOT NULL DEFAULT 0.000000 COMMENT '经度',
+  `lat` decimal(11, 6) NOT NULL DEFAULT 0.000000 COMMENT '纬度',
+  `fence_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '围栏ID',
+  `fence_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '围栏名称',
+  `fence_status` smallint NULL DEFAULT NULL COMMENT '1 围栏内 2围栏外 100定位无效',
+  `distance_meters` decimal(10, 0) NULL DEFAULT NULL COMMENT '最近围栏多少米',
+  `previous_record_id` int NULL DEFAULT NULL COMMENT '上一条关联记录ID',
+  `previous_swipe_time` datetime NULL DEFAULT NULL COMMENT '7天内上一次刷卡时间',
+  `boarding_type` smallint NOT NULL DEFAULT 1 COMMENT '1 上车 2下车 100重复刷卡',
+  `abnormal_type` smallint NOT NULL DEFAULT 0 COMMENT '是否重复记录',
+  `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
+  `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+  PRIMARY KEY (`id`, `swipe_time`) USING BTREE,
+  INDEX `idx_time`(`organize_id` ASC, `swipe_time` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '员工刷卡考勤记录' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
 -- Table structure for ledger_parking
 -- ----------------------------
 DROP TABLE IF EXISTS `ledger_parking`;
@@ -1134,7 +1167,7 @@ CREATE TABLE `ledger_timeline`  (
   `time_zone` char(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '开始时间对应的时区',
   `start_time` datetime NOT NULL COMMENT '开始时间',
   `end_time` datetime NOT NULL COMMENT '结束时间',
-  `flag` smallint NOT NULL DEFAULT 0 COMMENT '标识 1上线 2下线 10=补传11=轨迹不连续 12=漂移',
+  `flag` smallint NOT NULL DEFAULT 0 COMMENT '标识 1上线 2下线 10=补传 11=轨迹不连续 12=漂移 13=加油',
   `duration_second` int NOT NULL DEFAULT 0 COMMENT '时长',
   `num` int NULL DEFAULT 0 COMMENT '定位包数量',
   `additional` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '附加数据',
@@ -1143,8 +1176,34 @@ CREATE TABLE `ledger_timeline`  (
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_time`(`organize_id` ASC, `vehicle_id` ASC, `start_time` ASC) USING BTREE,
-  INDEX `idx_date`(`organize_id` ASC, `work_date` ASC, `vehicle_id` ASC) USING BTREE
+  INDEX `idx_date`(`organize_id` ASC, `work_date` ASC, `vehicle_id` ASC) USING BTREE,
+  INDEX `idx_flag_time`(`organize_id` ASC, `vehicle_id` ASC, `flag` ASC, `start_time` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '设备时间线' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Table structure for ledger_trip_driver_segment
+-- ----------------------------
+DROP TABLE IF EXISTS `ledger_trip_driver_segment`;
+CREATE TABLE `ledger_trip_driver_segment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '序列号',
+  `organize_id` varchar(32) NOT NULL DEFAULT '' COMMENT '企业ID',
+  `vehicle_id` varchar(32) NOT NULL DEFAULT '' COMMENT '车辆ID',
+  `trip_id` bigint NOT NULL COMMENT '车辆行程ID',
+  `segment_no` int NOT NULL COMMENT '行程内区段序号',
+  `emp_id` varchar(32) NOT NULL COMMENT '驾驶员工号',
+  `driver_name` varchar(64) NOT NULL DEFAULT '' COMMENT '驾驶员姓名快照',
+  `start_time` datetime NOT NULL COMMENT '驾驶开始时间',
+  `end_time` datetime NOT NULL COMMENT '驾驶结束时间',
+  `driving_seconds` int NOT NULL DEFAULT 0 COMMENT '驾驶时长秒',
+  `trip_mileage` decimal(11,3) NOT NULL DEFAULT 0 COMMENT '驾驶里程Km',
+  `over_speed` int NOT NULL DEFAULT 0 COMMENT '区段内超速次数',
+  `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_trip_segment` (`organize_id`,`trip_id`,`segment_no`),
+  KEY `idx_org_time_driver` (`organize_id`,`start_time`,`emp_id`),
+  KEY `idx_vehicle_time` (`organize_id`,`vehicle_id`,`start_time`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '驾驶员行程区段' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Table structure for ledger_trip_index
@@ -1158,17 +1217,24 @@ CREATE TABLE `ledger_trip_index`  (
   `lpn` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车牌',
   `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '企业ID',
   `cursor_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '行程分析时间点游标',
-  `first_acc_on_id` bigint NOT NULL DEFAULT 0 COMMENT '行程开始坐标ID, 0行驶中',
-  `last_acc_on_id` bigint NOT NULL DEFAULT 0 COMMENT '行程之后一个acc on的ID',
-  `last_acc_on_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '最后一个ACC ON的时间',
-  `last_position_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '最后一个坐标包的时间',
-  `last_position_id` bigint NOT NULL DEFAULT 0 COMMENT '最后一个坐标包的ID',
-  `last_trip_end_id` bigint NOT NULL DEFAULT 0 COMMENT '最后行程的结束点, 也就是停车的开始点',
-  `last_trip_end_oil` decimal(11, 1) NOT NULL DEFAULT 0.0 COMMENT '上一个行程结束时候的剩余油量L',
+  `last_position_id` bigint NOT NULL DEFAULT 0 COMMENT '最后解析的坐标包ID',
+  `last_position_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '最后解析的坐标包时间',
+  `vehicle_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '当前车辆状态(行程|停车)',
+  `first_acc_on_id` bigint NOT NULL DEFAULT 0 COMMENT '行程中 | 开始坐标ID',
+  `first_acc_on_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '行程中 | 开始时间',
+  `last_acc_on_id` bigint NOT NULL DEFAULT 0 COMMENT '行程中 | 持续更新坐标ID',
+  `last_acc_on_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '行程中 | 持续更新坐标时间',
+  `last_trip_end_id` bigint NOT NULL DEFAULT 0 COMMENT '停车中 | 行程结束ID=停车开始ID',
+  `last_trip_end_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '停车中 | 行程结束时间=停车开始时间',
+  `last_trip_end_mileage` decimal(11, 3) NULL DEFAULT NULL COMMENT '停车中 | 上一笔行程结束里程Km',
+  `last_trip_end_oil` decimal(11, 1) NOT NULL DEFAULT 0.0 COMMENT '停车中 | 行程结束油耗=停车开始油耗',
+  `last_park_end_id` bigint NOT NULL DEFAULT 0 COMMENT '连续停车超过24小时分段, 最后一次ID',
+  `last_park_end_time` datetime NOT NULL DEFAULT '1970-01-01 00:00:00' COMMENT '连续停车超过24小时分段, 最后一次时间',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_imei`(`imei` ASC) USING BTREE
+  UNIQUE INDEX `uk_imei`(`imei` ASC) USING BTREE,
+  INDEX `idx_vehicle`(`organize_id` ASC, `vehicle_id` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '时间点的行程分析' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -1407,6 +1473,13 @@ CREATE TABLE `order_contact_address`  (
   `to_organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '接单组织ID',
   `form_organize_city_code` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '发单组织城市编码',
   `to_organize_city_code` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '接单组织城市编码',
+  `departure_time` datetime NULL DEFAULT NULL COMMENT '出发签到时间',
+  `departure_lat` decimal(11, 6) NULL DEFAULT NULL COMMENT '出发签到经纬度',
+  `departure_lng` decimal(11, 6) NULL DEFAULT NULL COMMENT '出发签到经纬度',
+  `arrival_time` datetime NULL DEFAULT NULL COMMENT '到达客户现场签到时间',
+  `arrival_lat` decimal(11, 6) NULL DEFAULT NULL COMMENT '到达客户现场经纬度',
+  `arrival_lng` decimal(11, 6) NULL DEFAULT NULL COMMENT '到达客户现场经纬度',
+  `travel_distance_km` double(11, 1) NULL DEFAULT NULL COMMENT '驾驶员行程距离km',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
@@ -1499,9 +1572,12 @@ CREATE TABLE `order_master`  (
   `order_category` smallint UNSIGNED NOT NULL DEFAULT 0 COMMENT '0默认 10内部单 20外部指定服务商 30外部议价单',
   `order_status` smallint NOT NULL DEFAULT 0 COMMENT '订单状态',
   `order_describe` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '安装或者维修信息',
-  `lpn` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车牌号',
+  `lpn` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车牌号',
   `vin` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT 'VIN',
+  `vehicle_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '车辆表ID',
   `vehicle_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '车辆类型',
+  `company_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '客户公司ID',
+  `company_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '客户公司名称',
   `expected_date` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '预约日期',
   `expected_time` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '预约时间段',
   `time_zone` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '+08:00' COMMENT '时区',
@@ -1514,8 +1590,9 @@ CREATE TABLE `order_master`  (
   `distribute_user_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '接单用户名称',
   `distribute_phone` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '接单用户名称',
   `engineer_confirm_time` datetime NULL DEFAULT NULL COMMENT '工程师确认时间',
-  `working_start_time` datetime NULL DEFAULT NULL COMMENT '开始工作时间',
-  `working_finish_time` datetime NULL DEFAULT NULL COMMENT '结束工作时间',
+  `working_start_time` datetime NULL DEFAULT NULL COMMENT '工程师出发签到时间',
+  `working_arrival_time` datetime NULL DEFAULT NULL COMMENT '工程师抵达客户现场签到时间',
+  `working_finish_time` datetime NULL DEFAULT NULL COMMENT '工程师交单时间',
   `order_acceptance_time` datetime NULL DEFAULT NULL COMMENT '签单时间',
   `order_cancel_time` datetime NULL DEFAULT NULL COMMENT '取消时间',
   `warning_state` smallint NOT NULL DEFAULT 0 COMMENT '工单预警状态 0正常 1派单超时 2接单超时 3交单超时 4签单超时',
@@ -1587,6 +1664,7 @@ CREATE TABLE `order_optional_info`  (
   `attached_info` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '其他可选信息(省得老加字段)',
   `photo_requirements` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '图片模板可选信息',
   `device_items` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '安装产品',
+  `attachment_imgs` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '附件图片',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
@@ -1928,7 +2006,7 @@ CREATE TABLE `organize_device`  (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '车辆上安装的设备列表',
   `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '组织ID',
   `organize_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '组织全名',
-  `device_imei` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '设备唯一码, 过渡32, 实际很多表都还是16',
+  `device_imei` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '设备唯一码, 过渡32, 实际很多表都还是16',
   `device_uuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '设备唯一码, 32',
   `product_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '设备类型ID',
   `product_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '设备类型名称',
@@ -1947,6 +2025,8 @@ CREATE TABLE `organize_device`  (
   `last_disconnect_time` datetime NULL DEFAULT NULL COMMENT '最后断开时间',
   `last_gps_time` datetime NULL DEFAULT NULL COMMENT '最后GPS时间',
   `last_gps_mileage` decimal(11, 3) NULL DEFAULT NULL COMMENT '最后GPS时间',
+  `last_bind_time` datetime NULL DEFAULT NULL COMMENT '第一次绑定车辆时间',
+  `company_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '账号归属公司',
   `creator_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建者ID',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
@@ -2095,7 +2175,7 @@ CREATE TABLE `organize_fence`  (
   `center_lng` decimal(10, 6) NOT NULL COMMENT '中心点经纬度',
   `icon` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '图标索引',
   `img_url` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '图片',
-  `fence_points` varchar(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '路径点 [{lat1,lng1,r1},{lat2,lng2, r2}]',
+  `fence_points` varchar(10240) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '路径点 [{lat1,lng1,r1},{lat2,lng2, r2}]',
   `fence_option` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '自定义样式，json字符串',
   `is_share` tinyint NOT NULL DEFAULT 0 COMMENT '企业内共享 0私有 1公用',
   `geocoding_ignore` smallint(6) UNSIGNED ZEROFILL NULL DEFAULT NULL COMMENT '忽略地址解析 0可用 1忽略',
@@ -2236,12 +2316,32 @@ CREATE TABLE `organize_fleet`  (
   `category` int NOT NULL DEFAULT 0 COMMENT '0 默认 1总公司 2分公司 3车队 4调度站 100调度中心 200其他',
   `sort_id` int NULL DEFAULT 100,
   `remark` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `attributes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '附加属性JSON',
   `creator_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '创建用户ID',
   `creator_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '创建用户ID',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `idx_fleet_id`(`organize_id` ASC, `fleet_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '车队管理' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Table structure for organize_fleet_fence
+-- ----------------------------
+DROP TABLE IF EXISTS `organize_fleet_fence`;
+CREATE TABLE `organize_fleet_fence`  (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '组织ID',
+  `fleet_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '公司或者车队ID',
+  `fence_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '围栏ID',
+  `parking_num` int UNSIGNED NULL DEFAULT NULL COMMENT '停车数量; 若为空, 则依据车队下面的车辆结构, 自动计算一个数量',
+  `parking_categorize` smallint NULL DEFAULT 0 COMMENT '0=停车场+办公场所 1=停车场 2=办公场所 100废弃',
+  `creator_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '创建用户ID',
+  `creator_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '创建用户名称',
+  `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
+  `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_fleet_fence`(`organize_id` ASC, `fleet_id` ASC, `fence_id` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '车队管理' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -2697,6 +2797,7 @@ DROP TABLE IF EXISTS `organize_safety_config`;
 CREATE TABLE `organize_safety_config`  (
   `id` int UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主动安全报警',
   `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '企业ID',
+  `company_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '公司ID, 公司配置优先, 找不到读取组织的配置',
   `alarm_type` int NOT NULL DEFAULT 0 COMMENT '报警/事件类型',
   `platform_alarm_id` int NULL DEFAULT 0 COMMENT '平台统一报警id',
   `reduce_score1` decimal(11, 1) NOT NULL DEFAULT 0.0 COMMENT '一级违规扣分多少',
@@ -2706,6 +2807,28 @@ CREATE TABLE `organize_safety_config`  (
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_organize_id`(`organize_id` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '主动安全配置' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Table structure for organize_service_route
+-- ----------------------------
+DROP TABLE IF EXISTS `organize_service_route`;
+CREATE TABLE `organize_service_route`  (
+  `id` int UNSIGNED NOT NULL AUTO_INCREMENT,
+  `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '组织ID',
+  `service_route_id` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '服务线路ID',
+  `service_route_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '线路名称',
+  `description` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '描述',
+  `plan_time` datetime NULL DEFAULT NULL COMMENT '规划时间',
+  `points` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '路径点坐标，JSON数组 [{lat,lng},...]',
+  `waypoints` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '途径点信息，JSON数组 [{lat,lng,fence_id,fleet_id,name},...]',
+  `creator_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '创建用户ID',
+  `creator_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建用户名称',
+  `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_organize_id`(`organize_id` ASC) USING BTREE,
+  INDEX `idx_service_route_id`(`service_route_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '客户服务线路规划' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for organize_sim
@@ -2776,7 +2899,7 @@ CREATE TABLE `organize_vehicle`  (
   `io_config` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '车辆io状态对应关系配置',
   `remark` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注信息',
   `dlt` int NOT NULL DEFAULT 0 COMMENT 'DLT，0代表非DLT，1表是DLT',
-  `active` int NOT NULL DEFAULT 0 COMMENT '0表活动，1表等待(3 个月)，1表等待(6 个月),  3表过期，4表过期， 5表取消',
+  `active` int NOT NULL DEFAULT 0 COMMENT '0表活动，1表等待(3 个月)，2表等待(6 个月),  3表过期，4表过期， 5表取消，6表暂停',
   `purchase_method` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '购买方式设置',
   `auto_create_fence` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '围栏自动创建配置',
   `reminder_info` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '到期或离线回访记录',
@@ -2789,7 +2912,7 @@ CREATE TABLE `organize_vehicle`  (
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_lpn`(`organize_id` ASC, `lpn` ASC) USING BTREE,
-  INDEX `idx_vehicle`(`organize_id` ASC, `vehicle_id` ASC) USING BTREE
+  UNIQUE INDEX `uk_vehicle`(`organize_id` ASC, `vehicle_id` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '车辆档案' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -3186,11 +3309,12 @@ CREATE TABLE `system_open_platform`  (
   `white_list` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'API请求白名单, | 分割',
   `minute_request_frequency` int NULL DEFAULT 60 COMMENT '每分钟允许请求次数',
   `third_organize_code` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '第三方组织ID，方便回调',
+  `last_ip` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '最后IP',
+  `last_time` datetime NULL DEFAULT NULL COMMENT '最后时间',
+  `all_organize` smallint NULL DEFAULT 0 COMMENT '作用域: 0=当前组织  1=所有组织',
   `remark` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
   `creator_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '创建者(发单者)',
   `creator_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '创建者(发单者)',
-  `last_ip` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '最后IP',
-  `last_time` datetime NULL DEFAULT NULL COMMENT '最后时间',
   `created_unix` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建日期',
   `updated_unix` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
@@ -3216,28 +3340,6 @@ CREATE TABLE `system_repo`  (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `sytem_repo_UN`(`repo_url` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '知识库目录' ROW_FORMAT = DYNAMIC;
-
--- ----------------------------
--- Table structure for system_schema_history
--- ----------------------------
-DROP TABLE IF EXISTS `system_schema_history`;
-CREATE TABLE `system_schema_history`  (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `installed_rank` int NOT NULL,
-  `version` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  `description` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `script` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `checksum` int NULL DEFAULT NULL,
-  `installed_by` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `installed_on` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `execution_time` int NOT NULL,
-  `success` tinyint(1) NOT NULL,
-  `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
-  `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
-  PRIMARY KEY (`id`) USING BTREE,
-  INDEX `system_schema_history_s_idx`(`success` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Table structure for system_shedlock
@@ -3531,22 +3633,26 @@ CREATE TABLE `user_issue`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '用户意见反馈' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
--- Table structure for user_line_config
+-- Table structure for user_third_notify_config
 -- ----------------------------
-DROP TABLE IF EXISTS `user_line_config`;
-CREATE TABLE `user_line_config`  (
+DROP TABLE IF EXISTS `user_third_notify_config`;
+CREATE TABLE `user_third_notify_config` (
   `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '自增长ID',
+  `notify_config_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '通知配置唯一ID',
   `user_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '用户ID',
-  `line_token` varchar(43) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'linenotify发送消息的token',
-  `token_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'token的名称，用来标识区分用途等',
-  `target_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'linenotify接收方种类：USER个人或GROUP群组',
-  `target` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'linenotify接收方的名称: 个人昵称或群组名称',
-  `is_active` int NOT NULL DEFAULT 0 COMMENT '有效标识 0 无效 1 有效',
+  `notify_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '第三方通知类型：LINE、TELEGRAM',
+  `token` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'Provider完整Token',
+  `remark` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '备注',
+  `target_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '接收目标类型：USER、GROUP',
+  `target_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'Provider接收目标ID',
+  `target_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '接收目标名称',
+  `is_active` int NOT NULL DEFAULT 0 COMMENT '有效标识 0无效/待绑定 1有效',
   `created_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间戳',
   `updated_unix` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `user_line_config_user_id_IDX`(`user_id` ASC, `line_token` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '用户LINE平台Token配置' ROW_FORMAT = DYNAMIC;
+  UNIQUE KEY `uk_notify_config_id` (`notify_config_id`) USING BTREE,
+  UNIQUE KEY `uk_user_notify_type_token` (`user_id`, `notify_type`, `token`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户第三方通知凭据配置';
 
 -- ----------------------------
 -- Table structure for user_notification
@@ -3651,7 +3757,7 @@ CREATE TABLE `user_subscribe_config`  (
   `organize_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '组织ID',
   `user_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '用户ID',
   `channel_key` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '订阅的频道：平台到期PLATFORM_EXPIRATION 保养到期MAINTAIN_EXPIRATION',
-  `notify_pipe` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '订阅通知渠道： EMAIL、PLATFORM、LINE',
+  `notify_pipe` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '订阅通知渠道： EMAIL、PLATFORM、THIRD',
   `notify_config` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '通知渠道可选配置json对象，方便扩展',
   `is_enabled` int NOT NULL DEFAULT 0 COMMENT '启用标识 0 禁用 1 启用',
   `lang` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'zh-CN' COMMENT '模板多言',
@@ -3741,16 +3847,18 @@ CREATE ALGORITHM = UNDEFINED SQL SECURITY DEFINER VIEW `view_organize_engineer` 
 -- ----------------------------
 DROP VIEW IF EXISTS `view_organize_member`;
 CREATE ALGORITHM = UNDEFINED SQL SECURITY DEFINER VIEW `view_organize_member` AS select `user_organize`.`id` AS `id`,`user_organize`.`organize_id` AS `organize_id`,`user_info`.`user_id` AS `user_id`,`user_info`.`user_name` AS `user_name`,`user_organize`.`nick_name` AS `nick_name`,`user_organize`.`permission_actions` AS `permission_actions`,`user_info`.`account` AS `account`,`user_info`.`custom_avatar` AS `custom_avatar`,`user_info`.`full_name` AS `full_name`,`user_organize`.`member_role` AS `member_role`,`user_organize`.`role_id` AS `role_id`,`user_info`.`is_engineer` AS `is_engineer`,`user_info`.`is_admin` AS `is_admin`,`user_organize`.`company_id` AS `company_id` from (`user_organize` join `user_info`) where ((`user_info`.`user_id` = `user_organize`.`user_id`) and (`user_info`.`is_deleted` = 0)) order by `user_info`.`account`;
+
 -- ----------------------------
 -- View structure for view_organize_user
 -- ----------------------------
 DROP VIEW IF EXISTS `view_organize_user`;
 CREATE ALGORITHM = UNDEFINED SQL SECURITY DEFINER VIEW `view_organize_user` AS select `view_organize_user`.`id` AS `id`,`view_organize_user`.`organize_id` AS `organize_id`,`view_organize_user`.`user_id` AS `user_id`,`view_organize_user`.`user_name` AS `user_name`,`view_organize_user`.`nick_name` AS `nick_name`,`view_organize_user`.`account` AS `account`,`view_organize_user`.`custom_avatar` AS `custom_avatar`,`view_organize_user`.`full_name` AS `full_name`,`view_organize_user`.`creator_id` AS `creator_id`,`view_organize_user`.`expire_time` AS `expire_time`,`view_organize_user`.`member_role` AS `member_role`,`view_organize_user`.`member_role_value` AS `member_role_value`,`view_organize_user`.`role_id` AS `role_id`,`view_organize_user`.`role_name` AS `role_name`,`view_organize_user`.`tree_model` AS `tree_model`,`view_organize_user`.`company_id` AS `company_id`,`view_organize_user`.`last_time` AS `last_time`,`view_organize_user`.`choose` AS `choose` from (select `user_organize`.`id` AS `id`,`user_organize`.`organize_id` AS `organize_id`,`user_info`.`user_id` AS `user_id`,`user_info`.`user_name` AS `user_name`,`user_organize`.`nick_name` AS `nick_name`,`user_info`.`account` AS `account`,`user_info`.`custom_avatar` AS `custom_avatar`,`user_info`.`full_name` AS `full_name`,`user_info`.`creator_id` AS `creator_id`,`user_organize`.`expire_time` AS `expire_time`,`user_organize`.`member_role` AS `member_role`,`user_organize`.`member_role_value` AS `member_role_value`,`user_organize`.`role_id` AS `role_id`,`organize_role`.`role_name` AS `role_name`,`user_organize`.`tree_model` AS `tree_model`,`user_organize`.`company_id` AS `company_id`,`user_organize`.`last_time` AS `last_time`,1 AS `choose` from ((`user_organize` join `user_info`) left join `organize_role` on(((`user_organize`.`organize_id` = `organize_role`.`organize_id`) and (`user_organize`.`role_id` = `organize_role`.`role_id`)))) where ((`user_info`.`user_id` = `user_organize`.`user_id`) and (`user_info`.`is_deleted` = 0)) union all select -(`user_organize_invite`.`id`) AS `id`,`user_organize_invite`.`organize_id` AS `organize_id`,`user_organize_invite`.`invite_user_id` AS `user_id`,`user_info`.`user_name` AS `user_name`,`user_info`.`user_name` AS `nick_name`,`user_info`.`account` AS `account`,`user_info`.`custom_avatar` AS `custom_avatar`,`user_info`.`full_name` AS `full_name`,`user_info`.`creator_id` AS `creator_id`,NULL AS `expire_time`,`user_organize_invite`.`member_role` AS `member_role`,0 AS `member_role_value`,'' AS `role_id`,'' AS `role_name`,0 AS `tree_model`,'' AS `company_id`,NULL AS `last_time`,`user_organize_invite`.`invite_user_choose` AS `choose` from (`user_organize_invite` join `user_info`) where ((`user_organize_invite`.`invite_user_choose` = 0) and (`user_info`.`user_id` = `user_organize_invite`.`invite_user_id`) and (`user_info`.`is_deleted` = 0))) `view_organize_user` order by `view_organize_user`.`account`;
+
 -- ----------------------------
 -- View structure for view_user_organize
 -- ----------------------------
 DROP VIEW IF EXISTS `view_user_organize`;
-CREATE ALGORITHM = UNDEFINED SQL SECURITY DEFINER VIEW `view_user_organize` AS select `user_organize`.`id` AS `id`,`user_organize`.`user_id` AS `user_id`,`user_organize`.`role_id` AS `role_id`,`organize_role`.`role_name` AS `role_name`,`user_organize`.`expire_time` AS `expire_time`,`organize_info`.`organize_id` AS `organize_id`,`organize_info`.`organize_name` AS `organize_name`,`organize_info`.`domain_name` AS `domain_name`,`organize_info`.`short_name` AS `short_name`,`organize_info`.`custom_avatar` AS `custom_avatar`,`user_organize`.`member_role` AS `member_role`,`user_organize`.`permission_actions` AS `permission_actions`,`organize_info`.`follow_organize_id` AS `follow_organize_id`,`organize_info`.`follow_organize_name` AS `follow_organize_name` from ((`user_organize` join `organize_info`) left join `organize_role` on(((`user_organize`.`organize_id` = `organize_role`.`organize_id`) and (`user_organize`.`role_id` = `organize_role`.`role_id`)))) where (`organize_info`.`organize_id` = `user_organize`.`organize_id`) order by `user_organize`.`id`;
+CREATE ALGORITHM = UNDEFINED SQL SECURITY DEFINER VIEW `view_user_organize` AS select `user_organize`.`id` AS `id`,`user_organize`.`user_id` AS `user_id`,`user_organize`.`role_id` AS `role_id`,`organize_role`.`role_name` AS `role_name`,`user_organize`.`expire_time` AS `expire_time`,`organize_info`.`organize_id` AS `organize_id`,`organize_info`.`organize_name` AS `organize_name`,`organize_info`.`domain_name` AS `domain_name`,`organize_info`.`short_name` AS `short_name`,`organize_info`.`custom_avatar` AS `custom_avatar`,`user_organize`.`member_role` AS `member_role`,`user_organize`.`permission_actions` AS `permission_actions`,`organize_info`.`follow_organize_id` AS `follow_organize_id`,`organize_info`.`follow_organize_name` AS `follow_organize_name`,`user_organize`.`company_id` AS `company_id`,`organize_fleet`.`fleet_name` AS `company_name` from (((`user_organize` join `organize_info`) left join `organize_role` on(((`user_organize`.`organize_id` = `organize_role`.`organize_id`) and (`user_organize`.`role_id` = `organize_role`.`role_id`)))) left join `organize_fleet` on(((`user_organize`.`organize_id` = `organize_fleet`.`organize_id`) and (`user_organize`.`company_id` = `organize_fleet`.`fleet_id`)))) where (`organize_info`.`organize_id` = `user_organize`.`organize_id`) order by `user_organize`.`id`;
 
 -- ----------------------------
 -- Procedure structure for CleanupBatchData
