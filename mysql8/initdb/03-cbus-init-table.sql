@@ -3024,6 +3024,8 @@ CREATE TABLE `owner_user_alarm`  (
   `mail_notice` int NOT NULL DEFAULT 0 COMMENT 'mail是否接收 0接收 1拒绝',
   `is_show` smallint UNSIGNED NOT NULL DEFAULT 0 COMMENT '是否开启报警弹窗',
   `duration` int NOT NULL DEFAULT 30 COMMENT '弹窗显示时长(s)',
+  `notify_mode` int NULL DEFAULT NULL COMMENT '通知方式: 0静默 1通知条 2大弹窗, 为空兼容is_show',
+  `sound` int NOT NULL DEFAULT 1 COMMENT '声音: 0关 1开',
   `create_user_id` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建日期',
   `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
