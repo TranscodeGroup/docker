@@ -27,12 +27,7 @@ docker compose up -d --force-recreate <service>
 
 # Follow logs for a service
 docker compose logs -f <service>
-
-# Validate that initdb INSERT statements match CREATE TABLE column counts
-node /home/docker/scripts/check-init-sql.js
 ```
-
-When modifying `mysql8/initdb/*.sql`, run `check-init-sql.js` before committing to catch column/value mismatches.
 
 ## High-Level Architecture
 
@@ -76,7 +71,7 @@ Both products share the same infrastructure services but use different MySQL dat
 
 ### MySQL Initialization
 
-`mysql8/compose.yml` mounts `mysql8/initdb/` into `/docker-entrypoint-initdb.d`. Scripts run once on the first container startup, before the application connects. The directory is split into table-definition and seed-data files per logical database (`maintain`, `cbus`, etc.). When altering these schemas, update the corresponding seed `INSERT`s and validate with `scripts/check-init-sql.js`.
+Database schemas (`maintain`, `tms`, `cbus`, `gps`, `analytics`), seed data, and initial partitions are managed automatically by backend Flyway migrations on startup (`maintain` and `gateway_web` both use `createDatabaseIfNotExist=true` in `SPRING_DATASOURCE_URL`). `mysql8` no longer mounts `/docker-entrypoint-initdb.d` SQL scripts.
 
 ### Networking and Service Discovery
 
@@ -92,22 +87,15 @@ Frontend artifacts are not built here. They are downloaded from CI artifacts usi
 
 ## Review Rules
 
-When a pull request changes the following version variables in `default.env` / `default.en.env`, the reviewer must confirm that the corresponding MySQL initialization scripts under `mysql8/initdb/` are still consistent with the new application version:
-
-- `BUS_GATEWAY_VERSION` — check `mysql8/initdb/03-cbus-init-table.sql` and `mysql8/initdb/04-cbus-init-data.sql`.
-- `TRACK_MAINTAIN_VERSION` — check `mysql8/initdb/01-maintain-init-table.sql` and `mysql8/initdb/02-maintain-init-data.sql`.
-
 When either `default.env` or `default.en.env` is modified, the reviewer must check that the other file is updated in sync. The two files are Chinese and English templates for the same environment variables; version bumps, port changes, and new variables must be mirrored in both.
 
-If the SQL init files are modified, run `node scripts/check-init-sql.js` to catch column/value mismatches. Any compose change must pass `docker compose config`.
+Any compose change must pass `docker compose config`.
 
 These rules are also encoded in `.github/pull_request_template.md`.
 
 ## Important Notes
 
 - Most compose fragments rely on environment variables marked `{?required}` in their image tags or env vars. Always run `docker compose config` before `up` to catch missing values.
-- MySQL init scripts only execute on a fresh data volume. To re-run them you must wipe `/data/mysql8/data`, which destroys all data.
-- The `100-init-partition-table.sql` script uses `USE maintain;` and `USE cbus;` to create monthly partitions for large tables (position, alarm, depart_arrive).
 - HTTPS deployments need a valid certificate path in `.env`. For testing, use the built-in placeholder cert at `${DOCKER_DIR}/nginx/ssl/placeholder`.
 - GitHub Actions in `.github/workflows/` only manage project board automation and PR author assignment; they do not build or test this repo.
 
