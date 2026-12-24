@@ -65,7 +65,7 @@ services:
       - STORAGE_ACTIVE=TRUE
       - SPRING_SERVLET_MULTIPART_MAX-FILE-SIZE=100MB
       # DB
-      - SPRING_DATASOURCE_URL=jdbc:mysql://${MYSQL_HOST:-mysql}:${MYSQL_PORT:-3306}/cbus?allowMultiQueries=true&useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_URL=jdbc:mysql://${MYSQL_HOST:-mysql}:${MYSQL_PORT:-3306}/cbus?createDatabaseIfNotExist=true&allowMultiQueries=true&useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
       - SPRING_DATASOURCE_USERNAME=${MYSQL_USERNAME:-root}
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?required}
 
