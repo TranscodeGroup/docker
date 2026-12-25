@@ -1,0 +1,105 @@
+# https://github.com/anthropics/claude-code-action/blob/main/docs/solutions.md
+name: Claude Auto Code Review
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  review:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false && !startsWith(github.event.pull_request.head.ref, 'release-please--')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && startsWith(github.event.comment.body, '/code-review'))
+    concurrency:
+      group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Check review prerequisites
+        id: preflight
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "issue_comment" ]]; then
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .permission)
+            case "$permission" in
+              admin|maintain|write) ;;
+              *) exit 0 ;;
+            esac
+            head_repo=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.repo.full_name)
+            [[ "$head_repo" == "$GITHUB_REPOSITORY" ]] || exit 0
+          fi
+          if [[ "$HAS_API_KEY" != "true" ]]; then
+            echo "::warning::Configure the ANTHROPIC_API_KEY Actions secret to enable code review."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        if: steps.preflight.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: Checkout PR branch and extract review instructions
+        if: steps.preflight.outputs.ready == 'true'
+        id: instructions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          DEFAULT_PROMPT: |
+            medium --comment Review the current PR
+
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+            COMMENT ID: ${{ github.event.comment.id }}
+
+            Notes:
+            - Before starting the review, add an "eyes" reaction to the triggering PR/COMMENT
+            - For existing inline comments, mark them as resolved if the issues have been addressed
+            - Post newly found issues as inline PR comments, written in Chinese
+            - When the review is complete, replace the reaction with "rocket" if no issues were found, or with "confused" if issues were found
+        run: |
+          gh pr checkout ${{ github.event.pull_request.number || github.event.issue.number }}
+
+          body="$(printf '%s' "${COMMENT_BODY#\/code-review}" | sed '1s/^[[:space:]]*//')"
+          body="${body:-$DEFAULT_PROMPT}"
+          {
+            echo 'body<<REVIEW_INSTRUCTIONS_EOF'
+            printf '%s\n' "$body"
+            echo 'REVIEW_INSTRUCTIONS_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.preflight.outputs.ready == 'true'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          show_full_output: false
+          classify_inline_comments: false
+          prompt: |
+            /code-review ${{ steps.instructions.outputs.body }}
+
+          claude_args: |
+            --allowedTools "Bash(git *),mcp__github_inline_comment__create_inline_comment,Bash(gh pr *),Bash(gh api *)"
+          # Optional: Advanced settings configuration
+          settings: |
+            {
+              "env": {
+                "ANTHROPIC_BASE_URL": "https://api.kimi.com/coding/",
+                "ANTHROPIC_MODEL": "k3.1-pro[1m]",
+                "ANTHROPIC_DEFAULT_FABLE_MODEL": "k3.1-pro[1m]",
+                "ANTHROPIC_DEFAULT_OPUS_MODEL": "k3.1-pro[1m]",
+                "ANTHROPIC_DEFAULT_SONNET_MODEL": "k3.1-pro[1m]",
+                "ANTHROPIC_DEFAULT_HAIKU_MODEL": "k3.2-flash[1m]",
+                "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "512000",
+                "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1048576",
+                "CLAUDE_CODE_EFFORT_LEVEL": "high"
+              }
+            }
